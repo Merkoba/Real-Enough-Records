@@ -4,11 +4,30 @@ R.letters = `abcdefghijklmnopqrstuvwxyz`
 R.entropy_created = false
 R.chosen_stimulant = false
 R.started = false
+R.band_created = false
 R.hash_length = 12
 R.play_all_delay = 10 * 1000
+R.play_all_token = 0
+
+R.roles = [
+  `Vocals`, `Lead guitar`, `Rhythm guitar`, `Bass`, `Drums`, `Keys`,
+  `Synths`, `Theremin`, `Saxophone`, `Tambourine`, `Turntables`,
+  `Cowbell`, `Kazoo`, `Vibes`, `Glockenspiel`, `Harmonica`,
+]
+
+R.member_colors = [
+  [`#ff5c9a`, `#ffb547`],
+  [`#8b6cff`, `#ff5c9a`],
+  [`#3ee6c4`, `#8b6cff`],
+  [`#ffb547`, `#3ee6c4`],
+  [`#ff8a5c`, `#ffd36b`],
+  [`#5cc8ff`, `#3ee6c4`],
+]
 
 R.init = () => {
   let mode = R.check_mode()
+
+  R.setup_band_page()
 
   if (mode === `new`) {
     R.start_mouse_detection()
@@ -43,207 +62,346 @@ R.$$ = (s, parent = false, direct = false) => {
 }
 
 R.get_param = (param) => {
-  let result = null, tmp = []
-  let items = location.search.substring(1).split(`&`)
-
-  for (let i = 0; i < items.length; i++) {
-    tmp = items[i].split(`=`)
-
-    if (tmp[0] === param) {
-      result = decodeURIComponent(tmp[1])
-    }
+  try {
+    return new URLSearchParams(location.search).get(param)
   }
-
-  return result
+  catch (err) {
+    return null
+  }
 }
 
 R.check_mode = () => {
-  R.eb_bname = R.get_param(`bname`)
-  R.eb_hash = R.get_param(`hash`)
+  R.eb_bname = (R.get_param(`bname`) || ``).substring(0, 50).trim()
+  R.eb_hash = (R.get_param(`hash`) || ``).substring(0, 64).trim()
 
   if (R.eb_bname && R.eb_hash) {
     return `existing`
   }
 
-  else {
-    return `new`
-  }
+  return `new`
 }
 
 R.show_existing = () => {
-  R.prepare_band(R.eb_bname, R.eb_hash)
+  R.$(`#main`).style.display = `none`
+  R.prepare_band(R.eb_bname, R.eb_hash, true)
 }
 
 R.show_intro = () => {
-  let strings =
-    [
-      `Creating space...`,
-      `Educating kernel...`,
-      `Finding a comfy couch...`,
-      `Band creator ready`
-    ]
+  let strings = [
+    `Creating space...`,
+    `Educating kernel...`,
+    `Finding a comfy couch...`,
+    `Band creator ready`,
+  ]
 
-  let options =
-  {
+  let options = {
     strings: strings,
     typeSpeed: 40,
+    backSpeed: 20,
     showCursor: false,
     onComplete: () => {
-      let main = R.$(`#main`)
-      main.style.top = `50px`
+      R.$(`#main`).classList.add(`raised`)
       let content = R.$(`#content`)
 
       setTimeout(() => {
         content.style.display = `flex`
+
         setTimeout(() => {
-          content.style.opacity = 1
+          content.classList.add(`visible`)
           R.started = true
-        }, 500)
-      }, 700)
-    }
+          R.update_create_state()
+        }, 30)
+      }, 500)
+    },
   }
 
   new Typed(`#title`, options)
 }
 
-R.add_play_all_button = () => {
-  let members = R.$(`#members`)
-  if (!members || R.$(`#play_all_button`)) {
-    return
-  }
+R.sleep = (ms) => {
+  return new Promise(r => setTimeout(r, ms))
+}
 
-  let play_all_div = document.createElement(`div`)
-  play_all_div.id = `play_all_div`
+// Wire up band page controls once
+R.setup_band_page = () => {
+  let play_all = R.$(`#play_all_button`)
 
-  let play_all_button = document.createElement(`button`)
-  play_all_button.id = `play_all_button`
-  play_all_button.textContent = `Play All`
+  play_all.addEventListener(`click`, () => {
+    if (R.play_all_running) {
+      R.stop_play_all()
+      R.Songs.stop()
+    }
+    else {
+      R.play_all_songs()
+    }
+  })
 
-  play_all_div.append(play_all_button)
-  members.appendChild(play_all_div)
+  R.$(`#copy_button`).addEventListener(`click`, () => {
+    R.copy_share_link()
+  })
 
-  play_all_button.addEventListener(`click`, () => {
-    R.play_all_songs()
+  R.$(`#share_link_input`).addEventListener(`focus`, (e) => {
+    e.target.select()
   })
 }
 
-R.play_all_songs = async () => {
-  let total = 10
-  let delay = R.play_all_delay
-  let play_all_button = R.$(`#play_all_button`)
+R.set_play_all_button = (running) => {
+  let btn = R.$(`#play_all_button`)
+  btn.classList.toggle(`active`, running)
+  R.$(`.icon`, btn).className = `icon ${running ? `icon_stop` : `icon_play`}`
+  R.$(`.txt`, btn).textContent = running ? `Stop` : `Play all`
+}
 
-  if (play_all_button) {
-    play_all_button.disabled = true
-    play_all_button.textContent = `Playing`
-  }
+R.stop_play_all = () => {
+  R.play_all_token += 1
+  R.play_all_running = false
+  R.set_play_all_button(false)
+}
+
+R.play_all_songs = async () => {
+  let total = R.Songs.num_songs
+  let token = ++R.play_all_token
+
+  R.play_all_running = true
+  R.set_play_all_button(true)
 
   for (let i = 0; i < total; i++) {
     R.Songs.play(i)
-    await new Promise(r => setTimeout(r, delay))
-    R.Songs.stop()
+    await R.sleep(R.play_all_delay)
+
+    // Cancelled (stop pressed, a single song chosen, etc.)
+    if (token !== R.play_all_token) {
+      return
+    }
   }
 
-  if (play_all_button) {
-    play_all_button.disabled = false
-    play_all_button.textContent = `Play All`
+  R.Songs.stop()
+  R.stop_play_all()
+}
+
+R.copy_share_link = async () => {
+  let input = R.$(`#share_link_input`)
+  let ok = false
+
+  try {
+    await navigator.clipboard.writeText(input.value)
+    ok = true
+  }
+  catch (err) {
+    try {
+      input.select()
+      ok = document.execCommand(`copy`)
+    }
+    catch (err2) {
+      ok = false
+    }
+  }
+
+  R.toast(ok ? `Link copied to clipboard` : `Couldn't copy, select the link manually`)
+}
+
+R.toast = (text) => {
+  let toast = R.$(`#toast`)
+  toast.textContent = text
+  toast.classList.add(`shown`)
+  clearTimeout(R.toast_timeout)
+
+  R.toast_timeout = setTimeout(() => {
+    toast.classList.remove(`shown`)
+  }, 2200)
+}
+
+R.missing_requirements = () => {
+  let missing = []
+
+  if (!R.$(`#band_name`).value.trim()) {
+    missing.push(`a band name`)
+  }
+
+  if (!R.chosen_stimulant) {
+    missing.push(`a stimulant`)
+  }
+
+  if (!R.entropy_created) {
+    missing.push(`more experience`)
+  }
+
+  return missing
+}
+
+R.update_create_state = () => {
+  let ready = R.missing_requirements().length === 0
+  R.$(`#create`).classList.toggle(`not_ready`, !ready)
+
+  if (ready) {
+    R.$(`#create_hint`).classList.remove(`shown`)
   }
 }
 
 R.start_mouse_detection = () => {
   let eb = R.$(`#entropy_box`)
   let ebt = R.$(`#entropy_text`)
-  let ebc = R.$(`#entropy_checkmark`)
+  let bar = R.$(`#entropy_bar`)
   let sms = R.$(`#stimulants`)
   let create = R.$(`#create`)
+  let name_input = R.$(`#band_name`)
+
+  // Inner block so we can measure how full the box is
+  let inner = document.createElement(`div`)
+  ebt.append(inner)
 
   let entropy_function = (e) => {
     if (!R.started || R.entropy_created) {
-      return false
+      return
+    }
+
+    if (e.type === `touchmove`) {
+      e.preventDefault()
     }
 
     let d = Date.now()
     let i = d % R.letters.length
     let i2 = Math.floor(d / 2) % R.letters.length
 
-    ebt.textContent = ebt.textContent + R.letters[i] + R.letters[i2]
+    inner.textContent += R.letters[i] + R.letters[i2]
+    eb.classList.add(`started`)
 
-    if (eb.scrollHeight > eb.clientHeight) {
+    let progress = Math.min(1, inner.offsetHeight / ebt.clientHeight)
+    bar.style.width = `${progress * 100}%`
+
+    if (inner.offsetHeight > ebt.clientHeight) {
       R.entropy_created = true
-      ebc.style.display = `initial`
-      ebt.style.opacity = 0.5
+      eb.classList.add(`complete`)
+      R.update_create_state()
     }
   }
 
   eb.addEventListener(`mousemove`, entropy_function)
-  eb.addEventListener(`touchmove`, entropy_function)
+  eb.addEventListener(`touchmove`, entropy_function, { passive: false })
 
   sms.addEventListener(`click`, (e) => {
-    if (R.chosen_stimulant) {
-      return false
+    if (R.chosen_stimulant || !R.started) {
+      return
     }
 
     let sm = e.target.closest(`.stimulant`)
 
     if (!sm) {
-      return false
+      return
     }
 
     R.chosen_stimulant = sm.dataset.type
     sms.classList.remove(`stimulants_active`)
     sm.classList.add(`chosen_stimulant`)
+
+    for (let btn of R.$$(`.stimulant`, sms)) {
+      btn.setAttribute(`aria-pressed`, btn === sm ? `true` : `false`)
+
+      if (btn !== sm) {
+        btn.disabled = true
+      }
+    }
+
+    R.update_create_state()
   })
 
-  create.addEventListener(`click`, (e) => {
-    let bn = R.$(`#band_name`).value.substring(0, 50).trim()
-    let en = R.$(`#entropy_text`).textContent.trim()
-    let sn = R.$(`#sign_checkbox`).checked
+  name_input.addEventListener(`input`, () => {
+    R.update_create_state()
+  })
 
-    if (!bn || !R.chosen_stimulant || !R.entropy_created) {
-      return false
+  name_input.addEventListener(`keydown`, (e) => {
+    if (e.key === `Enter`) {
+      create.click()
     }
+  })
+
+  create.addEventListener(`click`, () => {
+    if (R.band_created || !R.started) {
+      return
+    }
+
+    let missing = R.missing_requirements()
+
+    if (missing.length) {
+      let hint = R.$(`#create_hint`)
+      hint.textContent = `Still need ${R.join_list(missing)}`
+      hint.classList.add(`shown`)
+      create.classList.remove(`shake`)
+      void create.offsetWidth
+      create.classList.add(`shake`)
+      return
+    }
+
+    let bn = name_input.value.substring(0, 50).trim()
+    let en = ebt.textContent.trim()
+    let sn = R.$(`#sign_checkbox`).checked
 
     let s = `${bn}_${R.chosen_stimulant}_${en}_${JSON.stringify(sn)}`.substring(0, 500).trim()
     R.rng = new Math.seedrandom(s)
-    R.prepare_band(bn, R.get_hash(s))
+    R.prepare_band(bn, R.get_hash())
   })
 }
 
-R.prepare_band = (bn, hash) => {
+R.join_list = (items) => {
+  if (items.length <= 1) {
+    return items.join(``)
+  }
+
+  return `${items.slice(0, -1).join(`, `)} and ${items[items.length - 1]}`
+}
+
+R.prepare_band = (bn, hash, instant = false) => {
+  // Guard against double clicks creating duplicate members / songs / synths
+  if (R.band_created) {
+    return
+  }
+
+  R.band_created = true
+
   let gbn = R.$(`#gen_band_name`)
   R.hash = hash
   R.rng = new Math.seedrandom(R.hash)
   R.country = R.countries[R.get_random_int(0, R.countries.length - 1)]
   R.$(`#country`).textContent = R.country
   R.show_members()
-  R.$(`#avatar`).dataset.jdenticonValue = R.hash
+  R.$(`#avatar`).setAttribute(`data-jdenticon-value`, R.hash)
   jdenticon()
-  let url = `${window.location.origin}${window.location.pathname}?bname=${encodeURIComponent(bn)}&hash=${R.hash}`
+
+  let url = `${window.location.origin}${window.location.pathname}?bname=${encodeURIComponent(bn)}&hash=${encodeURIComponent(R.hash)}`
   R.$(`#share_link_input`).value = url
-  document.title = R.camel(bn)
+  document.title = `${R.camel(bn)} · Real Enough Records`
 
   // Set the current location to the share url if protocol is http(s)
   if (window.location.protocol === `http:` || window.location.protocol === `https:`) {
     window.history.replaceState(null, ``, url)
   }
 
-  gbn.textContent = `Nice`
-  R.$(`#content`).style.opacity = 0
-
+  gbn.textContent = R.camel(bn)
   R.Songs.start()
-  R.add_play_all_button()
-  window.scrollTo(0, 0)
 
-  setTimeout(() => {
+  let reveal = () => {
     R.$(`#main`).style.display = `none`
     R.$(`#main_2`).style.display = `flex`
+    window.scrollTo(0, 0)
+
     setTimeout(() => {
-      R.$(`#content_2`).style.opacity = 1
-      gbn.textContent = R.camel(bn)
-    }, 800)
-  }, 1000)
+      R.$(`#content_2`).classList.add(`visible`)
+      R.Songs.draw()
+    }, 30)
+  }
+
+  if (instant) {
+    reveal()
+    return
+  }
+
+  R.$(`#title`).textContent = `Nice.`
+  R.$(`#content`).classList.remove(`visible`)
+  setTimeout(() => R.$(`#main`).classList.add(`leaving`), 400)
+  setTimeout(reveal, 1100)
 }
 
-R.get_hash = (s) => {
+R.get_hash = () => {
   let hash = ``
 
   for (let i = 0; i < R.hash_length; i++) {
@@ -260,10 +418,11 @@ R.start_sign = () => {
 
   sc.checked = false
 
-  sc.addEventListener(`change`, (e) => {
+  sc.addEventListener(`change`, () => {
     if (sc.checked) {
       scm.textContent = `We will click Upload for you!`
       sc.disabled = true
+      sc.closest(`.sign_row`).classList.add(`locked`)
     }
   })
 }
@@ -275,7 +434,9 @@ R.get_random_int = (min, max) => {
 R.show_members = () => {
   let members = R.$(`#members`)
   let n = R.get_random_int(2, 5)
+  let names = []
 
+  // Keep this RNG sequence untouched so old share links stay identical
   for (let i = 0; i < n; i++) {
     let name
     let wom = R.get_random_int(0, 1)
@@ -283,15 +444,57 @@ R.show_members = () => {
     if (wom === 0) {
       name = R.woman_names[R.get_random_int(0, R.woman_names.length - 1)]
     }
-
     else {
       name = R.man_names[R.get_random_int(0, R.man_names.length - 1)]
     }
 
-    let item = document.createElement(`div`)
-    item.textContent = name
-    members.append(item)
+    names.push(name)
   }
+
+  // Cosmetic extras use their own RNG so they don't shift anything else
+  let role_rng = new Math.seedrandom(`${R.hash}-roles`)
+  let roles = R.roles.slice()
+
+  members.innerHTML = ``
+
+  names.forEach((name, i) => {
+    let role = roles.splice(Math.floor(role_rng() * roles.length), 1)[0]
+    let colors = R.member_colors[Math.floor(role_rng() * R.member_colors.length)]
+
+    let item = document.createElement(`div`)
+    item.classList.add(`member`)
+    item.style.animationDelay = `${300 + i * 90}ms`
+
+    let avatar = document.createElement(`div`)
+    avatar.classList.add(`member_avatar`)
+    avatar.style.background = `linear-gradient(135deg, ${colors[0]}, ${colors[1]})`
+    avatar.textContent = R.initials(name)
+
+    let info = document.createElement(`div`)
+
+    let name_el = document.createElement(`div`)
+    name_el.classList.add(`member_name`)
+    name_el.textContent = name
+
+    let role_el = document.createElement(`div`)
+    role_el.classList.add(`member_role`)
+    role_el.textContent = role
+
+    info.append(name_el, role_el)
+    item.append(avatar, info)
+    members.append(item)
+  })
+
+  R.$(`#member_count`).textContent = `${n}-piece`
+}
+
+R.initials = (name) => {
+  return name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(s => s[0].toUpperCase())
+    .join(``)
 }
 
 R.camel = (text) => {

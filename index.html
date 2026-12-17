@@ -1,18 +1,19 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0d0b14">
     <title>Real Enough Records</title>
     <link rel="shortcut icon" href="favicon.png?v=3" type="image/x-icon">
-    <link href="style.css?v=1" rel="stylesheet" type="text/css" />
+    <link href="style.css?v=2" rel="stylesheet" type="text/css" />
     <script src="lib/tone.min.js?v=1"></script>
     <script src="lib/seedrandom.min.js?v=1"></script>
     <script src="lib/typed.min.js?v=1"></script>
     <script src="lib/jdenticon.min.js?v=1"></script>
-    <script src="script.js?v=1"></script>
-    <script src="songs.js?v=1"></script>
+    <script src="script.js?v=2"></script>
+    <script src="songs.js?v=2"></script>
     <script src="data/words.js?v=1"></script>
     <script src="data/countries.js?v=1"></script>
     <script src="data/names.js?v=1"></script>
@@ -24,69 +25,154 @@
   </head>
 
   <body>
-    <div id="main" class="main">
-      <div id="title"></div>
-      <div id="content" class="content">
-        <div class="label">Name</div>
-        <input type="text" placeholder="..." id="band_name">
-        <div class="label">Stimulant</div>
-
-        <div id="stimulants" class="stimulants_active">
-          <div data-type="booze" class="stimulant">
-            <img src="img/booze.png">
-          </div>
-
-          <div data-type="pills" class="stimulant">
-            <img src="img/pills.png">
-          </div>
-
-          <div data-type="love" class="stimulant">
-            <img src="img/love.png">
-          </div>
-
-          <div data-type="weed" class="stimulant">
-            <img src="img/weed.png">
-          </div>
-
-          <div data-type="coffee" class="stimulant">
-            <img src="img/coffee.png">
-          </div>
-        </div>
-
-        <div class="label">Experience</div>
-
-        <div id="entropy_box">
-          <div id="entropy_text"></div>
-          <img src="img/check.png" id="entropy_checkmark">
-        </div>
-
-        <div class="label" id="sign_message">Sign To A Record Label</div>
-        <input type="checkbox" id="sign_checkbox">
-
-        <div id="create" class="action">Create</div>
-      </div>
-
+    <div class="backdrop" aria-hidden="true">
+      <div class="blob blob_1"></div>
+      <div class="blob blob_2"></div>
+      <div class="blob blob_3"></div>
+      <div class="grain"></div>
     </div>
 
-    <div id="main_2" class="main">
-      <div id="gen_band_name"></div>
+    <header class="brand">
+      <div class="brand_disc" aria-hidden="true"></div>
+      <div class="brand_name">Real Enough Records</div>
+    </header>
 
+    <!-- Creator -->
+    <main id="main" class="main">
+      <div id="title_wrap">
+        <span id="title"></span>
+      </div>
+
+      <div id="content" class="content card">
+        <section class="step">
+          <div class="step_head">
+            <span class="step_num">01</span>
+            <label class="label" for="band_name">Band name</label>
+          </div>
+          <input type="text" placeholder="The Velvet Somethings" id="band_name" maxlength="50" autocomplete="off" spellcheck="false">
+        </section>
+
+        <section class="step">
+          <div class="step_head">
+            <span class="step_num">02</span>
+            <div class="label">Pick a stimulant</div>
+          </div>
+
+          <div id="stimulants" class="stimulants_active">
+            <button type="button" data-type="booze" class="stimulant">
+              <img src="img/booze.png" alt="">
+              <span>Booze</span>
+            </button>
+
+            <button type="button" data-type="pills" class="stimulant">
+              <img src="img/pills.png" alt="">
+              <span>Pills</span>
+            </button>
+
+            <button type="button" data-type="love" class="stimulant">
+              <img src="img/love.png" alt="">
+              <span>Love</span>
+            </button>
+
+            <button type="button" data-type="weed" class="stimulant">
+              <img src="img/weed.png" alt="">
+              <span>Weed</span>
+            </button>
+
+            <button type="button" data-type="coffee" class="stimulant">
+              <img src="img/coffee.png" alt="">
+              <span>Coffee</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="step">
+          <div class="step_head">
+            <span class="step_num">03</span>
+            <div class="label">Gain experience</div>
+          </div>
+
+          <div id="entropy_box">
+            <div id="entropy_text"></div>
+            <div id="entropy_hint">Scribble here with your cursor or finger</div>
+            <img src="img/check.png" id="entropy_checkmark" alt="Done">
+            <div id="entropy_progress"><div id="entropy_bar"></div></div>
+          </div>
+        </section>
+
+        <section class="step">
+          <label class="sign_row" for="sign_checkbox">
+            <span class="switch">
+              <input type="checkbox" id="sign_checkbox">
+              <span class="switch_track"><span class="switch_thumb"></span></span>
+            </span>
+            <span id="sign_message">Sign to a record label</span>
+          </label>
+        </section>
+
+        <div id="create_hint"></div>
+        <button type="button" id="create" class="action">
+          <span>Press the record</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Band page -->
+    <main id="main_2" class="main">
       <div id="content_2" class="content">
-        <canvas id="avatar"></canvas>
+        <section class="hero">
+          <div class="vinyl_wrap">
+            <div id="vinyl" class="vinyl">
+              <div class="vinyl_shine"></div>
+              <div class="vinyl_label">
+                <canvas id="avatar" width="160" height="160"></canvas>
+              </div>
+              <div class="vinyl_hole"></div>
+            </div>
+            <div class="tonearm" id="tonearm" aria-hidden="true"></div>
+          </div>
 
-        <div class="infoline">
-          <div>Popular In:</div>
-          <div id="country"></div>
+          <div class="hero_info">
+            <div class="eyebrow">Real Enough Records presents</div>
+            <h1 id="gen_band_name"></h1>
+            <div class="infoline">
+              <span class="pill">Big in <strong id="country"></strong></span>
+              <span class="pill" id="member_count"></span>
+            </div>
+            <canvas id="visualizer" width="600" height="80" aria-hidden="true"></canvas>
+          </div>
+        </section>
+
+        <div class="columns">
+          <section class="card panel">
+            <div class="panel_head">
+              <h2>Line-up</h2>
+            </div>
+            <div id="members"></div>
+          </section>
+
+          <section class="card panel panel_tracks">
+            <div class="panel_head">
+              <h2>Greatest Hits</h2>
+              <button type="button" id="play_all_button" class="ghost_button">
+                <span class="icon icon_play"></span><span class="txt">Play all</span>
+              </button>
+            </div>
+            <ol id="songs"></ol>
+          </section>
         </div>
 
-        <div class="label2">Members</div>
-        <div id="members"></div>
-        <div class="label2">Hits</div>
-        <div id="songs"></div>
+        <section class="card share">
+          <label class="share_label" for="share_link_input">Share this band</label>
+          <div class="share_row">
+            <input id="share_link_input" type="text" readonly>
+            <button type="button" id="copy_button" class="ghost_button">Copy</button>
+          </div>
+          <a id="new_band" href="./">Start another band</a>
+        </section>
       </div>
+    </main>
 
-      <div id="share_link_label" class="label">Share Link</div>
-      <input id="share_link_input" type="text">
-    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
