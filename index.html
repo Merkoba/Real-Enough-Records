@@ -157,35 +157,37 @@
             <div id="members"></div>
           </section>
 
-          <section class="card panel panel_tracks">
-            <div class="panel_head">
-              <h2>Greatest Hits</h2>
-              <div class="panel_actions">
-                <button type="button" id="download_button" class="ghost_button" aria-label="Download all songs" title="Render every song to WAV and download a zip">
-                  <svg class="icon_svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt">Download</span>
-                </button>
-                <button type="button" id="loop_button" class="ghost_button icon_button" aria-pressed="false" aria-label="Loop album" title="Loop album">
-                  <svg class="icon_svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7V6a2 2 0 0 1 2-2h7m0 0-2-2m2 2-2 2M13 9v1a2 2 0 0 1-2 2H4m0 0 2-2m-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <button type="button" id="play_all_button" class="ghost_button">
-                  <span class="icon icon_play"></span><span class="txt">Play all</span>
-                </button>
+          <div class="column_side">
+            <section class="card panel panel_tracks">
+              <div class="panel_head">
+                <h2>Greatest Hits</h2>
+                <div class="panel_actions">
+                  <button type="button" id="download_button" class="ghost_button" aria-label="Download all songs" title="Render every song to WAV and download a zip">
+                    <svg class="icon_svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="txt">Download</span>
+                  </button>
+                  <button type="button" id="loop_button" class="ghost_button icon_button" aria-pressed="false" aria-label="Loop album" title="Loop album">
+                    <svg class="icon_svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 7V6a2 2 0 0 1 2-2h7m0 0-2-2m2 2-2 2M13 9v1a2 2 0 0 1-2 2H4m0 0 2-2m-2 2 2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  </button>
+                  <button type="button" id="play_all_button" class="ghost_button">
+                    <span class="icon icon_play"></span><span class="txt">Play all</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <ol id="songs"></ol>
-          </section>
-        </div>
+              <ol id="songs"></ol>
+            </section>
 
-        <section class="card share">
-          <div class="share_head">
-            <label class="share_label" for="share_link_input">Share this band</label>
-            <a id="new_band" href="./">Start another band</a>
+            <section class="card share">
+              <div class="share_head">
+                <label class="share_label" for="share_link_input">Share this band</label>
+                <a id="new_band" href="./">Start another band</a>
+              </div>
+              <div class="share_row">
+                <input id="share_link_input" type="text" readonly>
+                <button type="button" id="copy_button" class="ghost_button">Copy link</button>
+              </div>
+            </section>
           </div>
-          <div class="share_row">
-            <input id="share_link_input" type="text" readonly>
-            <button type="button" id="copy_button" class="ghost_button">Copy link</button>
-          </div>
-        </section>
+        </div>
       </div>
     </main>
 

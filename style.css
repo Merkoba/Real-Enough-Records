@@ -843,6 +843,13 @@ button {
   align-items: start;
 }
 
+.column_side {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
 .panel {
   padding: 22px;
 }
@@ -1194,8 +1201,6 @@ button {
 
 .share {
   width: 100%;
-  max-width: 620px;
-  margin: 0 auto;
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
