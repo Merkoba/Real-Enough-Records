@@ -1,0 +1,79 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script src="lib/seedrandom.min.js"></script>
+<script>const R = {}</script>
+<script src="music.js"></script>
+</head><body><script>
+const log = (m) => fetch('/log', { method: 'POST', body: m })
+const pct = (x) => (x * 100).toPrecision(3) + '%'
+const one_in = (p) => p > 0 ? '1 in ' + Math.round(1 / p).toLocaleString() : 'never seen'
+
+// Probability that two random draws collide = sum of squared frequencies
+const collision = (keys) => {
+  let m = new Map()
+  keys.forEach(k => m.set(k, (m.get(k) || 0) + 1))
+  let n = keys.length, s = 0
+  m.forEach(c => s += (c * (c - 1)) / (n * (n - 1)))
+  return { p: s, distinct: m.size }
+}
+
+const rhythm = (mo) => mo.map(n => n.step + ':' + n.len).join(',')
+const contour = (mo) => mo.slice(1).map((n, i) => n.deg - mo[i].deg).join(',')
+
+// Near-identical hooks: same onsets mostly, same melodic moves mostly
+const near = (a, b) => {
+  let sa = new Set(a.map(n => n.step)), sb = new Set(b.map(n => n.step))
+  let inter = [...sa].filter(x => sb.has(x)).length
+  let jac = inter / (sa.size + sb.size - inter)
+  if (jac < 0.8) return false
+  let ca = contour(a).split(','), cb = contour(b).split(',')
+  let L = Math.min(ca.length, cb.length), same = 0
+  for (let i = 0; i < L; i++) if (Math.sign(ca[i]) === Math.sign(cb[i])) same++
+  return same / Math.max(ca.length, cb.length) >= 0.8
+}
+
+;(async () => {
+  try {
+    const N = 4000
+    for (let genre of Object.keys(R.Music.genres)) {
+      // Find the stimulant that produces this genre and collect N songs of it
+      let songs = [], h = 0
+      while (songs.length < N && h < 400000) {
+        let stim = Object.keys(R.Music.stimulant_genres).find(s => R.Music.stimulant_genres[s][genre])
+        let s = R.Music.compose('h' + h, h % 10, stim)
+        if (s.genre === genre) songs.push(s)
+        h++
+      }
+
+      let backing = songs.map(s => [s.scale_name, s.prog_verse, s.prog_chorus, s.drums.verse, s.drums.chorus, s.bass.verse, s.bass.chorus, s.chord_pat.verse, s.chord_pat.chorus].join('|'))
+      let full = songs.map((s, i) => backing[i] + '|' + s.sections.map(x => x.type + x.bars).join('-') + '|' + s.intro_drums)
+      let hookR = songs.map(s => rhythm(s.motifs.A))
+      let hook = songs.map(s => rhythm(s.motifs.A) + '/' + contour(s.motifs.A))
+      let song_exact = songs.map((s, i) => full[i] + '|' + hook[i] + '|' + rhythm(s.motifs.B) + '/' + contour(s.motifs.B))
+
+      let nearCount = 0, pairs = 60000, nearBoth = 0
+      for (let k = 0; k < pairs; k++) {
+        let i = Math.floor(Math.random() * N), j = Math.floor(Math.random() * N)
+        if (i === j) { k--; continue }
+        if (near(songs[i].motifs.A, songs[j].motifs.A)) {
+          nearCount++
+          if (backing[i] === backing[j]) nearBoth++
+        }
+      }
+
+      let b = collision(backing), f = collision(full), r = collision(hookR), hk = collision(hook), ex = collision(song_exact)
+      log([genre.padEnd(10),
+        'backing ' + one_in(b.p).padEnd(10) + ' (' + b.distinct + ' seen)',
+        'backing+form ' + one_in(f.p).padEnd(12),
+        'hook rhythm ' + one_in(r.p).padEnd(12),
+        'exact hook ' + one_in(hk.p).padEnd(14),
+        'near hook ' + one_in(nearCount / pairs).padEnd(12),
+        'near hook+same backing ' + one_in(nearBoth / pairs).padEnd(14),
+        'exact song ' + one_in(ex.p)].join(' | '))
+    }
+    log('DONE')
+  }
+  catch (e) {
+    log('EXC ' + e.message + ' ' + e.stack)
+  }
+})()
+</script></body></html>

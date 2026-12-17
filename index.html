@@ -7,13 +7,14 @@
     <meta name="theme-color" content="#0d0b14">
     <title>Real Enough Records</title>
     <link rel="shortcut icon" href="favicon.png?v=3" type="image/x-icon">
-    <link href="style.css?v=2" rel="stylesheet" type="text/css" />
-    <script src="lib/tone.min.js?v=1"></script>
+    <link href="style.css?v=3" rel="stylesheet" type="text/css" />
+    <script src="lib/tone.min.js?v=2"></script>
     <script src="lib/seedrandom.min.js?v=1"></script>
     <script src="lib/typed.min.js?v=1"></script>
     <script src="lib/jdenticon.min.js?v=1"></script>
-    <script src="script.js?v=2"></script>
-    <script src="songs.js?v=2"></script>
+    <script src="script.js?v=3"></script>
+    <script src="music.js?v=1"></script>
+    <script src="songs.js?v=3"></script>
     <script src="data/words.js?v=1"></script>
     <script src="data/countries.js?v=1"></script>
     <script src="data/names.js?v=1"></script>
@@ -138,6 +139,10 @@
             <div class="infoline">
               <span class="pill">Big in <strong id="country"></strong></span>
               <span class="pill" id="member_count"></span>
+              <span class="pill pill_stim">
+                <img id="stim_icon" alt="">
+                <span>Fueled by <strong id="stim_name"></strong></span>
+              </span>
             </div>
             <canvas id="visualizer" width="600" height="80" aria-hidden="true"></canvas>
           </div>

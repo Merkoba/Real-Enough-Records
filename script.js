@@ -6,8 +6,8 @@ R.chosen_stimulant = false
 R.started = false
 R.band_created = false
 R.hash_length = 12
-R.play_all_delay = 10 * 1000
-R.play_all_token = 0
+R.play_all_running = false
+R.stimulants = [`booze`, `pills`, `love`, `weed`, `coffee`]
 
 R.roles = [
   `Vocals`, `Lead guitar`, `Rhythm guitar`, `Bass`, `Drums`, `Keys`,
@@ -73,6 +73,7 @@ R.get_param = (param) => {
 R.check_mode = () => {
   R.eb_bname = (R.get_param(`bname`) || ``).substring(0, 50).trim()
   R.eb_hash = (R.get_param(`hash`) || ``).substring(0, 64).trim()
+  R.eb_stim = R.get_param(`stim`)
 
   if (R.eb_bname && R.eb_hash) {
     return `existing`
@@ -83,7 +84,7 @@ R.check_mode = () => {
 
 R.show_existing = () => {
   R.$(`#main`).style.display = `none`
-  R.prepare_band(R.eb_bname, R.eb_hash, true)
+  R.prepare_band(R.eb_bname, R.eb_hash, R.eb_stim, true)
 }
 
 R.show_intro = () => {
@@ -118,10 +119,6 @@ R.show_intro = () => {
   new Typed(`#title`, options)
 }
 
-R.sleep = (ms) => {
-  return new Promise(r => setTimeout(r, ms))
-}
-
 // Wire up band page controls once
 R.setup_band_page = () => {
   let play_all = R.$(`#play_all_button`)
@@ -153,30 +150,28 @@ R.set_play_all_button = (running) => {
 }
 
 R.stop_play_all = () => {
-  R.play_all_token += 1
   R.play_all_running = false
   R.set_play_all_button(false)
 }
 
-R.play_all_songs = async () => {
-  let total = R.Songs.num_songs
-  let token = ++R.play_all_token
-
+// Plays every song start to finish, one after another
+R.play_all_songs = () => {
   R.play_all_running = true
   R.set_play_all_button(true)
+  R.Songs.play(0)
+}
 
-  for (let i = 0; i < total; i++) {
-    R.Songs.play(i)
-    await R.sleep(R.play_all_delay)
-
-    // Cancelled (stop pressed, a single song chosen, etc.)
-    if (token !== R.play_all_token) {
-      return
-    }
+R.on_song_end = (num) => {
+  if (!R.play_all_running) {
+    return
   }
 
-  R.Songs.stop()
-  R.stop_play_all()
+  if (num + 1 < R.Songs.num_songs) {
+    R.Songs.play(num + 1)
+  }
+  else {
+    R.stop_play_all()
+  }
 }
 
 R.copy_share_link = async () => {
@@ -338,7 +333,7 @@ R.start_mouse_detection = () => {
 
     let s = `${bn}_${R.chosen_stimulant}_${en}_${JSON.stringify(sn)}`.substring(0, 500).trim()
     R.rng = new Math.seedrandom(s)
-    R.prepare_band(bn, R.get_hash())
+    R.prepare_band(bn, R.get_hash(), R.chosen_stimulant)
   })
 }
 
@@ -350,7 +345,7 @@ R.join_list = (items) => {
   return `${items.slice(0, -1).join(`, `)} and ${items[items.length - 1]}`
 }
 
-R.prepare_band = (bn, hash, instant = false) => {
+R.prepare_band = (bn, hash, stim, instant = false) => {
   // Guard against double clicks creating duplicate members / songs / synths
   if (R.band_created) {
     return
@@ -363,11 +358,12 @@ R.prepare_band = (bn, hash, instant = false) => {
   R.rng = new Math.seedrandom(R.hash)
   R.country = R.countries[R.get_random_int(0, R.countries.length - 1)]
   R.$(`#country`).textContent = R.country
+  R.set_stimulant(stim)
   R.show_members()
   R.$(`#avatar`).setAttribute(`data-jdenticon-value`, R.hash)
   jdenticon()
 
-  let url = `${window.location.origin}${window.location.pathname}?bname=${encodeURIComponent(bn)}&hash=${encodeURIComponent(R.hash)}`
+  let url = `${window.location.origin}${window.location.pathname}?bname=${encodeURIComponent(bn)}&hash=${encodeURIComponent(R.hash)}&stim=${R.stimulant}`
   R.$(`#share_link_input`).value = url
   document.title = `${R.camel(bn)} · Real Enough Records`
 
@@ -399,6 +395,18 @@ R.prepare_band = (bn, hash, instant = false) => {
   R.$(`#content`).classList.remove(`visible`)
   setTimeout(() => R.$(`#main`).classList.add(`leaving`), 400)
   setTimeout(reveal, 1100)
+}
+
+// Old links have no stimulant, so derive one from the hash
+R.set_stimulant = (stim) => {
+  if (!R.stimulants.includes(stim)) {
+    let rng = new Math.seedrandom(`${R.hash}-stimulant`)
+    stim = R.stimulants[Math.floor(rng() * R.stimulants.length)]
+  }
+
+  R.stimulant = stim
+  R.$(`#stim_icon`).src = `img/${stim}.png`
+  R.$(`#stim_name`).textContent = stim.charAt(0).toUpperCase() + stim.slice(1)
 }
 
 R.get_hash = () => {
