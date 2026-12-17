@@ -42,6 +42,7 @@ R.Songs.create_songs = () => {
   let container = R.$(`#songs`)
   container.innerHTML = ``
   R.Songs.rng = new Math.seedrandom(R.hash)
+  R.Songs.titles = []
 
   for (let i = 0; i < R.Songs.num_songs; i++) {
     let song = R.Songs.get_song(i)
@@ -71,6 +72,7 @@ R.Songs.create_songs = () => {
     let title = document.createElement(`span`)
     title.classList.add(`song_title`)
     title.textContent = R.Songs.get_song_name(R.Songs.get_random_int(1, 3))
+    R.Songs.titles[i] = title.textContent
 
     let meta = document.createElement(`span`)
     meta.classList.add(`song_meta`)
@@ -103,32 +105,62 @@ R.Songs.create_songs = () => {
       }
     })
 
-    item.append(play_button)
+    // Separate from the row button (buttons can't nest)
+    let download = document.createElement(`button`)
+    download.type = `button`
+    download.id = `song_download_${i}`
+    download.classList.add(`song_download`)
+    download.title = `Download as WAV`
+    download.setAttribute(`aria-label`, `Download ${title.textContent}`)
+    download.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+
+    download.addEventListener(`click`, () => {
+      R.Export.download_song(i)
+    })
+
+    item.append(play_button, download)
     container.append(item)
   }
 }
 
 // ---------- Audio graph ----------
 
+// Master chain (song buses -> reverb/delay sends -> compressor -> limiter -> out).
+// Built in whatever Tone context is current, so it also works for offline renders.
+// reverb_node lets an offline render pass a ready-made convolver (Tone.Reverb builds
+// its impulse asynchronously, which can't happen inside a synchronous offline setup)
+R.Songs.build_master = (reverb_node = null) => {
+  let m = {}
+  m.nodes = []
+  let keep = (n) => {
+    m.nodes.push(n)
+    return n
+  }
+
+  m.master_in = keep(new Tone.Gain(0.8))
+  m.compressor = keep(new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.01, release: 0.2 }))
+  m.limiter = keep(new Tone.Limiter(-1))
+  m.master_in.chain(m.compressor, m.limiter, Tone.getDestination())
+
+  m.reverb = keep(reverb_node || new Tone.Reverb({ decay: 3.2, preDelay: 0.02, wet: 1 }))
+  m.reverb.connect(m.master_in)
+
+  m.delay = keep(new Tone.FeedbackDelay({ delayTime: 0.3, feedback: 0.35, wet: 1 }))
+  m.delay_tone = keep(new Tone.Filter({ type: `lowpass`, frequency: 2800 }))
+  m.delay.chain(m.delay_tone, m.master_in)
+  return m
+}
+
 R.Songs.init_audio = () => {
-  if (R.Songs.master_in) {
+  if (R.Songs.master) {
     return
   }
 
-  R.Songs.master_in = new Tone.Gain(0.8)
-  R.Songs.compressor = new Tone.Compressor({ threshold: -18, ratio: 3, attack: 0.01, release: 0.2 })
-  R.Songs.limiter = new Tone.Limiter(-1)
-  R.Songs.master_in.chain(R.Songs.compressor, R.Songs.limiter, Tone.getDestination())
+  R.Songs.master = R.Songs.build_master()
 
-  R.Songs.reverb = new Tone.Reverb({ decay: 3.2, preDelay: 0.02, wet: 1 })
-  R.Songs.reverb.connect(R.Songs.master_in)
-
-  R.Songs.delay = new Tone.FeedbackDelay({ delayTime: 0.3, feedback: 0.35, wet: 1 })
-  R.Songs.delay_tone = new Tone.Filter({ type: `lowpass`, frequency: 2800 })
-  R.Songs.delay.chain(R.Songs.delay_tone, R.Songs.master_in)
-
-  R.Songs.analyser = new Tone.Analyser(`fft`, 256)
-  R.Songs.limiter.connect(R.Songs.analyser)
+  // Larger FFT so every bar averages a real band instead of one noisy bin
+  R.Songs.analyser = new Tone.Analyser({ type: `fft`, size: 2048, smoothing: 0.85 })
+  R.Songs.master.limiter.connect(R.Songs.analyser)
 }
 
 R.Songs.default_mix = {
@@ -346,7 +378,7 @@ R.Songs.build_drums = (kit, out, keep) => {
   return drums
 }
 
-R.Songs.build_rig = (song) => {
+R.Songs.build_rig = (song, master = R.Songs.master) => {
   let g = song.g
   let nodes = []
   let keep = (n) => {
@@ -360,12 +392,12 @@ R.Songs.build_rig = (song) => {
   // Song bus (fades in/out as a unit so stopping never clicks)
   let bus = keep(new Tone.Gain(0))
   let filter = keep(new Tone.Filter({ type: `lowpass`, frequency: g.cutoff || 18000, rolloff: -12 }))
-  bus.chain(filter, R.Songs.master_in)
+  bus.chain(filter, master.master_in)
 
   let rev_bus = keep(new Tone.Gain(0))
-  rev_bus.connect(R.Songs.reverb)
+  rev_bus.connect(master.reverb)
   let dly_bus = keep(new Tone.Gain(0))
-  dly_bus.connect(R.Songs.delay)
+  dly_bus.connect(master.delay)
 
   let channel = (name, pan, rev, dly, sound) => {
     let ch = keep(new Tone.Channel({ volume: mix[name] + (R.Songs.sound_gain[sound] || 0), pan }))
@@ -511,8 +543,8 @@ R.Songs.play = (num) => {
   transport.position = 0
   transport.bpm.value = song.bpm
 
-  R.Songs.delay.delayTime.rampTo(song.beat * 0.75, 0.05)
-  R.Songs.delay.feedback.rampTo(song.g.fx.feedback, 0.05)
+  R.Songs.master.delay.delayTime.rampTo(song.beat * 0.75, 0.05)
+  R.Songs.master.delay.feedback.rampTo(song.g.fx.feedback, 0.05)
 
   for (let ev of song.events) {
     transport.schedule((time) => R.Songs.trigger(rig, ev, time), ev.time)
@@ -641,21 +673,48 @@ R.Songs.draw = () => {
   ctx.fillStyle = grad
 
   R.Songs.levels = R.Songs.levels || new Array(bars).fill(0)
+  let targets = new Array(bars).fill(0)
+
+  if (values) {
+    // Each bar averages a log-spaced band (50 Hz - 10 kHz) of FFT bins in linear power,
+    // with a +5 dB/octave tilt (the synths fall off ~6 dB/oct) so the treble isn't dead
+    let nyquist = Tone.getContext().sampleRate / 2
+    let bin_hz = nyquist / values.length
+    let lo_hz = 50
+    let hi_hz = 10000
+
+    for (let i = 0; i < bars; i++) {
+      let f0 = lo_hz * Math.pow(hi_hz / lo_hz, i / bars)
+      let f1 = lo_hz * Math.pow(hi_hz / lo_hz, (i + 1) / bars)
+      let b0 = Math.max(1, Math.floor(f0 / bin_hz))
+      let b1 = Math.min(values.length - 1, Math.max(b0, Math.ceil(f1 / bin_hz)))
+      let power = 0
+
+      for (let b = b0; b <= b1; b++) {
+        let db = values[b]
+        power += isFinite(db) ? Math.pow(10, db / 10) : 0
+      }
+
+      let db = 10 * Math.log10(power / (b1 - b0 + 1) + 1e-12)
+      db += 5 * Math.log2(Math.sqrt(f0 * f1) / 1000)
+      targets[i] = Math.max(0, Math.min(1, (db + 90) / 50))
+    }
+
+    // Light neighbour blur so adjacent bars move as a contour, not a comb
+    targets = targets.map((t, i) => {
+      let l = targets[Math.max(0, i - 1)]
+      let r = targets[Math.min(bars - 1, i + 1)]
+      return t * 0.6 + (l + r) * 0.2
+    })
+  }
+
   let active = false
 
   for (let i = 0; i < bars; i++) {
-    let target = 0
-
-    if (values) {
-      // Log frequency spacing so the bars spread across the spectrum
-      let max_bin = values.length * 0.6
-      let bin = Math.min(values.length - 1, Math.floor(Math.pow(max_bin, i / (bars - 1))))
-      let db = values[bin]
-      target = isFinite(db) ? Math.max(0, Math.min(1, (db + 90) / 70)) : 0
-    }
-
+    // Eased attack and slow release so tops glide instead of twitching
     let level = R.Songs.levels[i]
-    level = target > level ? target : level * 0.9
+    let target = targets[i]
+    level += (target - level) * (target > level ? 0.45 : 0.1)
     R.Songs.levels[i] = level
 
     if (level > 0.01) {

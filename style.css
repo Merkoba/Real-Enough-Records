@@ -849,6 +849,7 @@ button {
 
 .panel_head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -916,6 +917,65 @@ button {
   opacity: 0;
   animation: slide_in 600ms var(--ease) forwards;
   transform: translateY(8px);
+  position: relative;
+}
+
+/* Sits over the right end of the row; the row keeps space for it */
+.song_download {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 200ms, color 200ms, border-color 200ms, background 200ms;
+}
+
+.song_download svg {
+  width: 14px;
+  height: 14px;
+}
+
+.song:hover .song_download,
+.song_download:focus-visible {
+  opacity: 1;
+}
+
+.song_download:hover,
+.song_download:focus-visible {
+  color: var(--text);
+  border-color: var(--line-2);
+  background: var(--glass-2);
+  outline: none;
+}
+
+/* Rendering: the arrow becomes a spinning ring */
+.song_download.busy {
+  opacity: 1;
+  cursor: progress;
+}
+
+.song_download.busy svg {
+  display: none;
+}
+
+.song_download.busy::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--teal);
+  animation: spin 800ms linear infinite;
 }
 
 .song_play_button {
@@ -926,7 +986,7 @@ button {
   grid-template-columns: 30px 40px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px 52px 10px 12px;
   border: 1px solid transparent;
   border-radius: 14px;
   background: transparent;
@@ -1094,6 +1154,27 @@ button {
   transition: background 200ms, border-color 200ms, transform 200ms var(--ease);
 }
 
+.icon_button {
+  padding: 8px 11px;
+}
+
+.panel_actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.icon_svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+#download_button.active .txt {
+  font-variant-numeric: tabular-nums;
+}
+
 .ghost_button:hover {
   border-color: var(--pink);
   background: rgba(255, 92, 154, 0.12);
@@ -1112,10 +1193,21 @@ button {
 /* ---------- Share ---------- */
 
 .share {
-  padding: 22px;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.share_head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .share_label {
@@ -1139,6 +1231,7 @@ button {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.85rem;
   outline: none;
+  text-overflow: ellipsis;
 }
 
 #share_link_input:focus {
@@ -1146,8 +1239,6 @@ button {
 }
 
 #new_band {
-  align-self: flex-start;
-  margin-top: 4px;
   font-size: 0.9rem;
   color: var(--muted);
   text-decoration: none;
@@ -1220,11 +1311,20 @@ button {
   .song_play_button {
     grid-template-columns: 22px 36px minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 8px;
+    padding: 8px 46px 8px 8px;
   }
 
   .share_row {
     flex-direction: column;
+  }
+
+  .song_download {
+    right: 8px;
+    opacity: 1;
+  }
+
+  .share_row .ghost_button {
+    justify-content: center;
   }
 
   .song_title {

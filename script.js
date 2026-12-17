@@ -1,12 +1,15 @@
 const R = {}
 
 R.letters = `abcdefghijklmnopqrstuvwxyz`
+R.hash_chars = `abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`
+R.entropy_pool = []
 R.entropy_created = false
 R.chosen_stimulant = false
 R.started = false
 R.band_created = false
-R.hash_length = 12
+R.hash_length = 24
 R.play_all_running = false
+R.loop_album = false
 R.stimulants = [`booze`, `pills`, `love`, `weed`, `coffee`]
 
 R.roles = [
@@ -95,28 +98,56 @@ R.show_intro = () => {
     `Band creator ready`,
   ]
 
-  let options = {
+  let finished = false
+
+  // Runs once, either when the typing ends or when the intro is skipped
+  let finish = () => {
+    if (finished) {
+      return
+    }
+
+    finished = true
+    window.removeEventListener(`keydown`, skip, true)
+    window.removeEventListener(`pointerdown`, skip, true)
+    R.$(`#main`).classList.add(`raised`)
+    let content = R.$(`#content`)
+
+    setTimeout(() => {
+      content.style.display = `flex`
+
+      setTimeout(() => {
+        content.classList.add(`visible`)
+        R.started = true
+        R.update_create_state()
+      }, 30)
+    }, 500)
+  }
+
+  // Any key or click jumps to the end of the intro
+  let skip = (e) => {
+    if (finished || e.ctrlKey || e.metaKey || e.altKey) {
+      return
+    }
+
+    if (e.type === `keydown` && e.key === `Tab`) {
+      return
+    }
+
+    typed.destroy()
+    R.$(`#title`).textContent = strings[strings.length - 1]
+    finish()
+  }
+
+  window.addEventListener(`keydown`, skip, true)
+  window.addEventListener(`pointerdown`, skip, true)
+
+  let typed = new Typed(`#title`, {
     strings: strings,
     typeSpeed: 40,
     backSpeed: 20,
     showCursor: false,
-    onComplete: () => {
-      R.$(`#main`).classList.add(`raised`)
-      let content = R.$(`#content`)
-
-      setTimeout(() => {
-        content.style.display = `flex`
-
-        setTimeout(() => {
-          content.classList.add(`visible`)
-          R.started = true
-          R.update_create_state()
-        }, 30)
-      }, 500)
-    },
-  }
-
-  new Typed(`#title`, options)
+    onComplete: finish,
+  })
 }
 
 // Wire up band page controls once
@@ -133,6 +164,33 @@ R.setup_band_page = () => {
     }
   })
 
+  // Loop: when "Play all" reaches the last song it starts over. Remembered per browser
+  try {
+    R.loop_album = localStorage.getItem(`loop_album`) === `1`
+  }
+  catch (err) {
+    R.loop_album = false
+  }
+
+  R.set_loop_button()
+
+  R.$(`#loop_button`).addEventListener(`click`, () => {
+    R.loop_album = !R.loop_album
+    R.set_loop_button()
+    R.toast(R.loop_album ? `Loop on: Play all repeats the album` : `Loop off`)
+
+    try {
+      localStorage.setItem(`loop_album`, R.loop_album ? `1` : `0`)
+    }
+    catch (err) {
+      // Not saved, still works for this visit
+    }
+  })
+
+  R.$(`#download_button`).addEventListener(`click`, () => {
+    R.Export.start()
+  })
+
   R.$(`#copy_button`).addEventListener(`click`, () => {
     R.copy_share_link()
   })
@@ -147,6 +205,12 @@ R.set_play_all_button = (running) => {
   btn.classList.toggle(`active`, running)
   R.$(`.icon`, btn).className = `icon ${running ? `icon_stop` : `icon_play`}`
   R.$(`.txt`, btn).textContent = running ? `Stop` : `Play all`
+}
+
+R.set_loop_button = () => {
+  let btn = R.$(`#loop_button`)
+  btn.classList.toggle(`active`, R.loop_album)
+  btn.setAttribute(`aria-pressed`, R.loop_album ? `true` : `false`)
 }
 
 R.stop_play_all = () => {
@@ -168,6 +232,9 @@ R.on_song_end = (num) => {
 
   if (num + 1 < R.Songs.num_songs) {
     R.Songs.play(num + 1)
+  }
+  else if (R.loop_album) {
+    R.Songs.play(0)
   }
   else {
     R.stop_play_all()
@@ -254,10 +321,15 @@ R.start_mouse_detection = () => {
       e.preventDefault()
     }
 
-    let d = Date.now()
-    let i = d % R.letters.length
-    let i2 = Math.floor(d / 2) % R.letters.length
+    // Every movement's position and sub-millisecond timing feeds the band's seed
+    let point = e.touches && e.touches[0] ? e.touches[0] : e
+    let x = Math.round(point.clientX || 0)
+    let y = Math.round(point.clientY || 0)
+    let t = performance.now()
+    R.entropy_pool.push(`${x},${y},${t.toFixed(3)}`)
 
+    let i = (x * 31 + y * 17 + Math.floor(t * 1000)) % R.letters.length
+    let i2 = (x + y * 7 + Math.floor(t * 97)) % R.letters.length
     inner.textContent += R.letters[i] + R.letters[i2]
     eb.classList.add(`started`)
 
@@ -331,7 +403,8 @@ R.start_mouse_detection = () => {
     let en = ebt.textContent.trim()
     let sn = R.$(`#sign_checkbox`).checked
 
-    let s = `${bn}_${R.chosen_stimulant}_${en}_${JSON.stringify(sn)}`.substring(0, 500).trim()
+    // Seed from everything the user did, including the full scribble trail
+    let s = JSON.stringify([bn, R.chosen_stimulant, sn, en, R.entropy_pool.join(`;`), Date.now()])
     R.rng = new Math.seedrandom(s)
     R.prepare_band(bn, R.get_hash(), R.chosen_stimulant)
   })
@@ -413,8 +486,7 @@ R.get_hash = () => {
   let hash = ``
 
   for (let i = 0; i < R.hash_length; i++) {
-    let ri = R.get_random_int(0, R.letters.length - 1)
-    hash += R.letters[ri]
+    hash += R.hash_chars[R.get_random_int(0, R.hash_chars.length - 1)]
   }
 
   return hash
